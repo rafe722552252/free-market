@@ -1,0 +1,253 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  BUYER
+  SELLER
+  PROVIDER
+  ADMIN
+}
+
+enum WebsiteListingType {
+  SALE
+  MARKETING
+}
+
+enum RequestType {
+  GENERAL
+  CUSTOM_WEBSITE
+}
+
+enum RequestStatus {
+  OPEN
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+enum OfferStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+}
+
+enum TransactionType {
+  PRODUCT_PURCHASE
+  PRODUCT_LISTING_FEE
+  PRODUCT_PROMOTION_FEE
+  WEBSITE_LISTING_FEE
+  WEBSITE_PROMOTION_FEE
+  REQUEST_PAYMENT
+  WITHDRAWAL
+}
+
+enum WithdrawalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+model User {
+  id            String    @id @default(cuid())
+  name          String
+  username      String    @unique
+  email         String    @unique
+  password      String
+  avatar        String?
+  role          Role      @default(BUYER)
+  balance       Float     @default(0)
+  isVerified    Boolean   @default(false)
+  isBanned      Boolean   @default(false)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  products      Product[]
+  websites      Website[]
+  requests      Request[]
+  offers        Offer[]
+  purchases     Transaction[] @relation("BuyerTransactions")
+  sales         Transaction[] @relation("SellerTransactions")
+  withdrawals   Withdrawal[]
+  sentMessages  Message[]     @relation("SentMessages")
+  notifications Notification[]
+  givenReviews  Review[]      @relation("Reviewer")
+  reviews       Review[]      @relation("ReviewedUser")
+  reports       Report[]
+}
+
+model SystemSettings {
+  id                  String   @id @default("default")
+  productDailyFee     Float    @default(0.75)
+  productPromoDaily   Float    @default(1.75)
+  websiteDailyFee     Float    @default(2.25)
+  websitePromoDaily   Float    @default(2.50)
+  commissionPercent   Float    @default(10.0)
+  updatedAt           DateTime @updatedAt
+}
+
+model Product {
+  id            String    @id @default(cuid())
+  title         String
+  description   String
+  price         Float
+  category      String
+  images        String[]
+  fileUrl       String?
+  views         Int       @default(0)
+  isActive      Boolean   @default(true)
+  expiresAt     DateTime
+  promotedUntil DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  sellerId      String
+  seller        User      @relation(fields: [sellerId], references: [id], onDelete: Cascade)
+  transactions  Transaction[]
+  reviews       Review[]
+}
+
+model Website {
+  id            String             @id @default(cuid())
+  name          String
+  url           String
+  description   String
+  category      String
+  images        String[]
+  listingType   WebsiteListingType
+  price         Float?
+  views         Int                @default(0)
+  isActive      Boolean            @default(true)
+  expiresAt     DateTime
+  promotedUntil DateTime?
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
+
+  ownerId       String
+  owner         User               @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+}
+
+model Request {
+  id            String        @id @default(cuid())
+  title         String
+  description   String
+  category      String
+  budget        Float
+  durationDays  Int
+  type          RequestType   @default(GENERAL)
+  websiteSpecs  String?
+  attachments   String[]
+  status        RequestStatus @default(OPEN)
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  userId        String
+  user          User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  offers        Offer[]
+}
+
+model Offer {
+  id           String      @id @default(cuid())
+  price        Float
+  durationDays Int
+  details      String
+  status       OfferStatus @default(PENDING)
+  createdAt    DateTime    @default(now())
+
+  requestId    String
+  request      Request     @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  providerId   String
+  provider     User        @relation(fields: [providerId], references: [id], onDelete: Cascade)
+}
+
+model Transaction {
+  id            String          @id @default(cuid())
+  amount        Float
+  platformFee   Float           @default(0)
+  netAmount     Float
+  type          TransactionType
+  status        String          @default("PENDING")
+  paymentRef    String?         @unique
+  createdAt     DateTime        @default(now())
+
+  buyerId       String?
+  buyer         User?           @relation("BuyerTransactions", fields: [buyerId], references: [id])
+  sellerId      String?
+  seller        User?           @relation("SellerTransactions", fields: [sellerId], references: [id])
+  productId     String?
+  product       Product?        @relation(fields: [productId], references: [id])
+}
+
+model Withdrawal {
+  id        String           @id @default(cuid())
+  amount    Float
+  method    String
+  details   String
+  status    WithdrawalStatus @default(PENDING)
+  createdAt DateTime         @default(now())
+
+  userId    String
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Conversation {
+  id        String    @id @default(cuid())
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  messages  Message[]
+}
+
+model Message {
+  id             String       @id @default(cuid())
+  content        String
+  isRead         Boolean      @default(false)
+  createdAt      DateTime     @default(now())
+
+  senderId       String
+  sender         User         @relation("SentMessages", fields: [senderId], references: [id], onDelete: Cascade)
+  conversationId String
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+}
+
+model Notification {
+  id        String   @id @default(cuid())
+  title     String
+  message   String
+  link      String?
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Review {
+  id             String   @id @default(cuid())
+  rating         Int
+  comment        String?
+  createdAt      DateTime @default(now())
+
+  reviewerId     String
+  reviewer       User     @relation("Reviewer", fields: [reviewerId], references: [id], onDelete: Cascade)
+  reviewedUserId String
+  reviewedUser   User     @relation("ReviewedUser", fields: [reviewedUserId], references: [id], onDelete: Cascade)
+  productId      String?
+  product        Product? @relation(fields: [productId], references: [id])
+}
+
+model Report {
+  id         String   @id @default(cuid())
+  targetType String
+  targetId   String
+  reason     String
+  status     String   @default("OPEN")
+  createdAt  DateTime @default(now())
+
+  reporterId String
+  reporter   User     @relation(fields: [reporterId], references: [id], onDelete: Cascade)
+}
