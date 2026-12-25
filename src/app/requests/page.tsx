@@ -3,6 +3,8 @@ import Navbar from "@/components/layout/Navbar";
 import { prisma } from "@/lib/prisma";
 import { PlusCircle, Clock, MessageSquare } from "lucide-react";
 
+export const dynamic = "force-dynamic";
+
 export default async function RequestsPage() {
   const requests = await prisma.request.findMany({
     orderBy: { createdAt: "desc" },

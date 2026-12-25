@@ -3,6 +3,8 @@ import Navbar from "@/components/layout/Navbar";
 import { prisma } from "@/lib/prisma";
 import { Sparkles, ExternalLink, PlusCircle } from "lucide-react";
 
+export const dynamic = "force-dynamic";
+
 export default async function WebsitesPage() {
   const now = new Date();
   const websites = await prisma.website.findMany({
@@ -81,4 +83,3 @@ export default async function WebsitesPage() {
     </div>
   );
 }
-
