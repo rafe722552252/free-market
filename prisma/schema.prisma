@@ -14,6 +14,12 @@ enum Role {
   ADMIN
 }
 
+enum AccountStatus {
+  ACTIVE
+  SUSPENDED
+  BANNED
+}
+
 enum WebsiteListingType {
   SALE
   MARKETING
@@ -53,32 +59,60 @@ enum WithdrawalStatus {
   REJECTED
 }
 
-model User {
-  id            String    @id @default(cuid())
-  name          String
-  username      String    @unique
-  email         String    @unique
-  password      String
-  avatar        String?
-  role          Role      @default(BUYER)
-  balance       Float     @default(0)
-  isVerified    Boolean   @default(false)
-  isBanned      Boolean   @default(false)
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
+enum EscrowOrderStatus {
+  PAID_AWAITING_DELIVERY
+  IN_GUARANTEE_48H
+  DISPUTED
+  COMPLETED_SETTLED
+  REFUNDED
+  CANCELLED
+}
 
-  products      Product[]
-  websites      Website[]
-  requests      Request[]
-  offers        Offer[]
-  purchases     Transaction[] @relation("BuyerTransactions")
-  sales         Transaction[] @relation("SellerTransactions")
-  withdrawals   Withdrawal[]
-  sentMessages  Message[]     @relation("SentMessages")
-  notifications Notification[]
-  givenReviews  Review[]      @relation("Reviewer")
-  reviews       Review[]      @relation("ReviewedUser")
-  reports       Report[]
+enum DisputeStatus {
+  OPEN
+  SELLER_RESPONDED
+  APPEALED
+  RESOLVED_FOR_SELLER
+  RESOLVED_FOR_BUYER
+}
+
+model User {
+  id                  String          @id @default(cuid())
+  name                String
+  username            String          @unique
+  email               String          @unique
+  phone               String?         @unique
+  password            String
+  avatar              String?
+  role                Role            @default(BUYER)
+  accountStatus       AccountStatus   @default(ACTIVE)
+  suspensionReason    String?
+  badges              String[]        @default([])
+  balance             Float           @default(0)
+  isVerified          Boolean         @default(false)
+  isBanned            Boolean         @default(false)
+  createdAt           DateTime        @default(now())
+  updatedAt           DateTime        @updatedAt
+
+  products            Product[]
+  websites            Website[]
+  requests            Request[]
+  offers              Offer[]
+  purchases           Transaction[]   @relation("BuyerTransactions")
+  sales               Transaction[]   @relation("SellerTransactions")
+  withdrawals         Withdrawal[]
+  sentMessages        Message[]       @relation("SentMessages")
+  notifications       Notification[]
+  givenReviews        Review[]        @relation("Reviewer")
+  reviews             Review[]        @relation("ReviewedUser")
+  reports             Report[]
+
+  escrowPurchases     EscrowOrder[]   @relation("EscrowBuyer")
+  escrowSales         EscrowOrder[]   @relation("EscrowSeller")
+  openedDisputes      Dispute[]
+  adminNotesReceived  AdminUserNote[] @relation("TargetUserNotes")
+  adminNotesWritten   AdminUserNote[] @relation("AuthorAdminNotes")
+  adminAuditLogs      AdminAuditLog[] @relation("AdminActorLogs")
 }
 
 model SystemSettings {
@@ -92,24 +126,26 @@ model SystemSettings {
 }
 
 model Product {
-  id            String    @id @default(cuid())
-  title         String
-  description   String
-  price         Float
-  category      String
-  images        String[]
-  fileUrl       String?
-  views         Int       @default(0)
-  isActive      Boolean   @default(true)
-  expiresAt     DateTime
-  promotedUntil DateTime?
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
+  id               String        @id @default(cuid())
+  title            String
+  description      String
+  price            Float
+  category         String
+  images           String[]
+  fileUrl          String?
+  views            Int           @default(0)
+  isActive         Boolean       @default(true)
+  moderationStatus String        @default("APPROVED")
+  expiresAt        DateTime
+  promotedUntil    DateTime?
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
 
-  sellerId      String
-  seller        User      @relation(fields: [sellerId], references: [id], onDelete: Cascade)
-  transactions  Transaction[]
-  reviews       Review[]
+  sellerId         String
+  seller           User          @relation(fields: [sellerId], references: [id], onDelete: Cascade)
+  transactions     Transaction[]
+  reviews          Review[]
+  escrowOrders     EscrowOrder[]
 }
 
 model Website {
@@ -182,7 +218,6 @@ model Transaction {
   productId     String?
   product       Product?        @relation(fields: [productId], references: [id])
 }
-
 model Withdrawal {
   id        String           @id @default(cuid())
   amount    Float
@@ -250,4 +285,96 @@ model Report {
 
   reporterId String
   reporter   User     @relation(fields: [reporterId], references: [id], onDelete: Cascade)
+}
+
+model EscrowOrder {
+  id                  String            @id @default(cuid())
+  orderNumber         String            @unique @default(cuid())
+
+  totalAmount         Float
+  platformCommission  Float
+  sellerNetAmount     Float
+
+  paymentProvider     String
+  providerPaymentId   String?           @unique
+  providerTransferId  String?
+  settlementStatus    String            @default("HELD_AT_PROVIDER")
+
+  status              EscrowOrderStatus @default(PAID_AWAITING_DELIVERY)
+  paidAt              DateTime          @default(now())
+  deliveredAt         DateTime?
+  guaranteeExpiresAt  DateTime?
+  settledAt           DateTime?
+
+  deliveredSnapshot   Json?
+  deliveryProof       String?
+
+  buyerId             String
+  buyer               User              @relation("EscrowBuyer", fields: [buyerId], references: [id])
+  sellerId            String
+  seller              User              @relation("EscrowSeller", fields: [sellerId], references: [id])
+  productId           String?
+  product             Product?          @relation(fields: [productId], references: [id])
+
+  dispute             Dispute?
+  auditLogs           EscrowAuditLog[]
+  createdAt           DateTime          @default(now())
+  updatedAt           DateTime          @updatedAt
+}
+
+model Dispute {
+  id               String        @id @default(cuid())
+  reason           String
+  buyerEvidence    String[]
+  sellerResponse   String?
+  sellerEvidence   String[]
+  appealNote       String?
+  appealedBy       String?
+  adminDecision    String?
+  status           DisputeStatus @default(OPEN)
+
+  orderId          String        @unique
+  order            EscrowOrder   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  openedById       String
+  openedBy         User          @relation(fields: [openedById], references: [id])
+
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+}
+
+model EscrowAuditLog {
+  id          String      @id @default(cuid())
+  action      String
+  actorRole   String
+  actorId     String?
+  details     String
+  metadata    Json?
+  createdAt   DateTime    @default(now())
+
+  orderId     String
+  order       EscrowOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+}
+
+model AdminUserNote {
+  id           String   @id @default(cuid())
+  note         String
+  isViolation  Boolean  @default(false)
+  createdAt    DateTime @default(now())
+
+  targetUserId String
+  targetUser   User     @relation("TargetUserNotes", fields: [targetUserId], references: [id], onDelete: Cascade)
+  adminId      String
+  admin        User     @relation("AuthorAdminNotes", fields: [adminId], references: [id])
+}
+
+model AdminAuditLog {
+  id           String   @id @default(cuid())
+  action       String
+  targetType   String
+  targetId     String
+  details      String
+  createdAt    DateTime @default(now())
+
+  adminId      String
+  admin        User     @relation("AdminActorLogs", fields: [adminId], references: [id])
 }

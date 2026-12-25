@@ -1,29 +1,44 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import Navbar from "@/components/layout/Navbar";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { getPlatformPricing } from "@/lib/pricing";
-import { Trash2 } from "lucide-react";
+import { Trash2, ShieldCheck, Users } from "lucide-react";
+
+export const dynamic = "force-dynamic";
 
 export default async function AdminPage() {
   const session = await auth();
   const role = (session?.user as { role?: string } | undefined)?.role;
   if (role !== "ADMIN") redirect("/");
 
-  const [usersCount, productsCount, websitesCount, requestsCount, transactions, settings, users, products, websites, requests] =
-    await Promise.all([
-      prisma.user.count(),
-      prisma.product.count(),
-      prisma.website.count(),
-      prisma.request.count(),
-      prisma.transaction.findMany({ where: { status: "COMPLETED" } }),
-      getPlatformPricing(),
-      prisma.user.findMany({ orderBy: { createdAt: "desc" }, take: 20 }),
-      prisma.product.findMany({ include: { seller: true }, orderBy: { createdAt: "desc" }, take: 30 }),
-      prisma.website.findMany({ include: { owner: true }, orderBy: { createdAt: "desc" }, take: 30 }),
-      prisma.request.findMany({ include: { user: true }, orderBy: { createdAt: "desc" }, take: 30 }),
-    ]);
+  const [
+    usersCount,
+    productsCount,
+    websitesCount,
+    requestsCount,
+    disputesCount,
+    transactions,
+    settings,
+    users,
+    products,
+    websites,
+    requests,
+  ] = await Promise.all([
+    prisma.user.count(),
+    prisma.product.count(),
+    prisma.website.count(),
+    prisma.request.count(),
+    prisma.escrowOrder.count({ where: { status: "DISPUTED" } }),
+    prisma.transaction.findMany({ where: { status: "COMPLETED" } }),
+    getPlatformPricing(),
+    prisma.user.findMany({ orderBy: { createdAt: "desc" }, take: 20 }),
+    prisma.product.findMany({ include: { seller: true }, orderBy: { createdAt: "desc" }, take: 30 }),
+    prisma.website.findMany({ include: { owner: true }, orderBy: { createdAt: "desc" }, take: 30 }),
+    prisma.request.findMany({ include: { user: true }, orderBy: { createdAt: "desc" }, take: 30 }),
+  ]);
 
   const platformRevenue = transactions.reduce((sum, t) => sum + t.platformFee, 0);
 
@@ -75,7 +90,30 @@ export default async function AdminPage() {
     <div className="min-h-screen flex flex-col">
       <Navbar />
       <main className="mx-auto w-full max-w-7xl px-4 py-10 space-y-8">
-        <h1 className="text-3xl font-extrabold text-white">لوحة تحكم الإدارة</h1>
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <h1 className="text-3xl font-extrabold text-white">لوحة تحكم الإدارة</h1>
+          <div className="flex flex-wrap gap-3">
+            <Link
+              href="/admin/escrow"
+              className="flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-xs font-bold text-white hover:bg-emerald-500 transition"
+            >
+              <ShieldCheck className="h-4 w-4" />
+              إدارة ضمان 48H والنزاعات
+              {disputesCount > 0 && (
+                <span className="rounded-full bg-rose-600 px-2 py-0.5 text-[11px] font-extrabold text-white">
+                  {disputesCount}
+                </span>
+              )}
+            </Link>
+            <Link
+              href="/admin/users"
+              className="flex items-center gap-2 rounded-xl bg-violet-600 px-4 py-2.5 text-xs font-bold text-white hover:bg-violet-500 transition"
+            >
+              <Users className="h-4 w-4" />
+              إدارة المستخدمين والملفات الشاملة
+            </Link>
+          </div>
+        </div>
 
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-5">
           <div className="rounded-2xl border border-zinc-800 bg-zinc-900/50 p-4">
@@ -130,7 +168,6 @@ export default async function AdminPage() {
             </div>
           </form>
         </div>
-
         <div className="rounded-2xl border border-zinc-800 bg-zinc-900/50 p-6">
           <h2 className="text-lg font-bold text-white mb-4">إدارة المنتجات ({products.length})</h2>
           <div className="space-y-2 text-sm">
@@ -195,8 +232,16 @@ export default async function AdminPage() {
           <h2 className="text-lg font-bold text-white mb-4">أحدث المستخدمين المسجلين</h2>
           <ul className="space-y-2 text-sm text-zinc-300">
             {users.map((u) => (
-              <li key={u.id} className="border-b border-zinc-800 py-2">
-                {u.name} (@{u.username}) — {u.email} [{u.role}]
+              <li key={u.id} className="flex items-center justify-between border-b border-zinc-800 py-2">
+                <span>
+                  {u.name} (@{u.username}) — {u.email} [{u.role}]
+                </span>
+                <Link
+                  href={`/admin/users/${u.id}`}
+                  className="rounded-lg bg-violet-600/20 px-3 py-1 text-xs font-bold text-violet-300 hover:bg-violet-600 hover:text-white transition"
+                >
+                  فتح الملف الشامل
+                </Link>
               </li>
             ))}
           </ul>
