@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { ArrowRight, Sparkles, Calculator, AlertCircle } from "lucide-react";
@@ -17,13 +17,32 @@ export default function NewProductPage() {
     publishDays: 7,
     promoteDays: 0,
   });
+  const [fees, setFees] = useState({
+    publishFee: 0.75,
+    promoFee: 1.75,
+  });
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
-  const publishFee = 0.75;
-  const promoFee = 1.75;
+  useEffect(() => {
+    fetch("/api/settings")
+      .then((res) => res.json())
+      .then((data) => {
+        if (data) {
+          setFees({
+            publishFee: Number(data.productDailyFee) || 0.75,
+            promoFee: Number(data.productPromoDaily) || 1.75,
+          });
+        }
+      })
+      .catch(() => {});
+  }, []);
+
   const validPromoteDays = Math.min(form.publishDays, Math.max(0, form.promoteDays));
-  const totalCost = (form.publishDays * publishFee + validPromoteDays * promoFee).toFixed(2);
+  const totalCost = (
+    form.publishDays * fees.publishFee +
+    validPromoteDays * fees.promoFee
+  ).toFixed(2);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -167,7 +186,7 @@ export default function NewProductPage() {
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div>
                   <label className="mb-1 block text-xs text-zinc-300">
-                    مدة النشر بالأيام (0.75 ر.س / يوم)
+                    مدة النشر بالأيام ({fees.publishFee} ر.س / يوم)
                   </label>
                   <input
                     type="number"
@@ -185,7 +204,7 @@ export default function NewProductPage() {
                 <div>
                   <label className="mb-1 flex items-center gap-1 text-xs text-amber-300">
                     <Sparkles className="h-3.5 w-3.5" />
-                    أيام الترويج بأعلى القسم (1.75 ر.س / يوم)
+                    أيام الترويج بأعلى القسم ({fees.promoFee} ر.س / يوم)
                   </label>
                   <input
                     type="number"
