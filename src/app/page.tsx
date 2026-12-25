@@ -13,6 +13,7 @@ import {
   ArrowLeft,
 } from "lucide-react";
 
+export const dynamic = "force-dynamic";
 
 export default async function HomePage() {
   const now = new Date();
@@ -221,7 +222,8 @@ export default async function HomePage() {
             </div>
           )}
         </div>
-      </section>
+            </section>
+
       <footer className="mt-auto border-t border-zinc-800/80 bg-zinc-950 py-8 text-center text-xs text-zinc-500">
         السوق الحر | FREE MARKET — كل ما تحتاجه رقمياً، في سوق واحد. © 2026
       </footer>
