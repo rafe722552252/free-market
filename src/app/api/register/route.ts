@@ -1,13 +1,10 @@
 import { NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/prisma";
-import { Resend } from "resend";
-
-const resend = new Resend(process.env.RESEND_API_KEY);
 
 export async function POST(req: Request) {
   try {
-    const { name, username, email, phone, password, role } = await req.json();
+    const { name, username, email, phone, password } = await req.json();
 
     if (!name || !username || !email || !phone || !password) {
       return NextResponse.json(
@@ -16,8 +13,12 @@ export async function POST(req: Request) {
       );
     }
 
-    const cleanPhone = phone.trim();
-    if (cleanPhone.length < 9) {
+    let cleanPhone = phone.replace(/\s+/g, "").replace(/^\+/, "");
+    if (cleanPhone.startsWith("05")) {
+      cleanPhone = "966" + cleanPhone.slice(1);
+    }
+
+    if (cleanPhone.length < 10) {
       return NextResponse.json(
         { error: "يرجى إدخال رقم جوال صحيح" },
         { status: 400 }
@@ -51,14 +52,6 @@ export async function POST(req: Request) {
     const hashedPassword = await bcrypt.hash(password, 12);
     const usersCount = await prisma.user.count();
 
-    const allowedRoles = ["BUYER", "SELLER", "PROVIDER"];
-    const assignedRole =
-      usersCount === 0
-        ? "ADMIN"
-        : allowedRoles.includes(role)
-        ? role
-        : "BUYER";
-
     const user = await prisma.user.create({
       data: {
         name,
@@ -66,19 +59,12 @@ export async function POST(req: Request) {
         email: email.toLowerCase(),
         phone: cleanPhone,
         password: hashedPassword,
-        role: assignedRole,
+        role: usersCount === 0 ? "ADMIN" : "SELLER",
       },
     });
 
-    const emailCode = Math.floor(100000 + Math.random() * 900000).toString();
     const phoneCode = Math.floor(100000 + Math.random() * 900000).toString();
     const expiresAt = new Date(Date.now() + 15 * 60 * 1000);
-
-    await prisma.verificationCode.upsert({
-      where: { identifier_type: { identifier: email.toLowerCase(), type: "EMAIL" } },
-      update: { code: emailCode, expiresAt },
-      create: { identifier: email.toLowerCase(), type: "EMAIL", code: emailCode, expiresAt },
-    });
 
     await prisma.verificationCode.upsert({
       where: { identifier_type: { identifier: cleanPhone, type: "PHONE" } },
@@ -86,25 +72,25 @@ export async function POST(req: Request) {
       create: { identifier: cleanPhone, type: "PHONE", code: phoneCode, expiresAt },
     });
 
-    await resend.emails.send({
-      from: "Free Market <onboarding@resend.dev>",
-      to: email.toLowerCase(),
-      subject: "رمز التحقق من حسابك - السوق الحر",
-      html: `<div dir="rtl" style="font-family: sans-serif;">
-        <h2>مرحباً ${name} في السوق الحر</h2>
-        <p>رمز التحقق الخاص ببريدك الإلكتروني هو:</p>
-        <h1 style="letter-spacing: 4px; color: #7c3aed;">${emailCode}</h1>
-        <p>صلاحية الرمز 15 دقيقة.</p>
-      </div>`,
-    });
+    const instanceId = process.env.ULTRAMSG_INSTANCE_ID;
+    const token = process.env.ULTRAMSG_TOKEN;
 
-    console.log(`📱 كود الجوال للرقم ${cleanPhone} هو: ${phoneCode}`);
+    if (instanceId && token) {
+      await fetch(`https://api.ultramsg.com/${instanceId}/messages/chat`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          token,
+          to: cleanPhone,
+          body: `مرحباً ${name} في السوق الحر 👋\nرمز التحقق الخاص بحسابك هو: *${phoneCode}*\nصلاحية الرمز 15 دقيقة.`,
+        }),
+      });
+    }
 
     return NextResponse.json(
       {
-        message: "تم إنشاء الحساب، يرجى إدخال رموز التحقق",
+        message: "تم إرسال رمز التحقق إلى واتساب جوالك",
         userId: user.id,
-        email: user.email,
         phone: cleanPhone,
       },
       { status: 201 }

@@ -9,18 +9,15 @@ export default function RegisterPage() {
   const router = useRouter();
   const [step, setStep] = useState<"REGISTER" | "VERIFY">("REGISTER");
   const [userId, setUserId] = useState("");
+  const [formattedPhone, setFormattedPhone] = useState("");
   const [form, setForm] = useState({
     name: "",
     username: "",
     email: "",
     phone: "",
     password: "",
-    role: "SELLER",
   });
-  const [codes, setCodes] = useState({
-    emailCode: "",
-    phoneCode: "",
-  });
+  const [phoneCode, setPhoneCode] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
@@ -42,6 +39,7 @@ export default function RegisterPage() {
         setError(data.error || "فشل إنشاء الحساب");
       } else {
         setUserId(data.userId);
+        setFormattedPhone(data.phone);
         setStep("VERIFY");
       }
     } catch {
@@ -62,17 +60,15 @@ export default function RegisterPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           userId,
-          email: form.email,
-          phone: form.phone.trim(),
-          emailCode: codes.emailCode.trim(),
-          phoneCode: codes.phoneCode.trim(),
+          phone: formattedPhone,
+          phoneCode: phoneCode.trim(),
         }),
       });
 
       const data = await res.json();
 
       if (!res.ok) {
-        setError(data.error || "فشل التحقق من الرموز");
+        setError(data.error || "فشل التحقق من الرمز");
       } else {
         router.push("/login?registered=true");
       }
@@ -93,7 +89,7 @@ export default function RegisterPage() {
           <p className="mt-2 text-sm text-zinc-400">
             {step === "REGISTER"
               ? "أنشئ حسابك وابدأ البيع أو الشراء فوراً"
-              : "أدخل رموز التحقق المرسلة لبريدك ورقم جوالك"}
+              : "أدخل رمز التحقق المرسل إلى واتساب جوالك"}
           </p>
         </div>
 
@@ -145,7 +141,7 @@ export default function RegisterPage() {
             </div>
 
             <div>
-              <label className="mb-1 block text-xs font-medium text-zinc-400">رقم الجوال (إجباري)</label>
+              <label className="mb-1 block text-xs font-medium text-zinc-400">رقم الجوال (واتساب)</label>
               <input
                 type="tel"
                 required
@@ -177,38 +173,22 @@ export default function RegisterPage() {
               className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 py-3 text-sm font-bold text-white shadow-lg shadow-violet-600/25 hover:opacity-90 disabled:opacity-50 transition"
             >
               <UserPlus className="h-4 w-4" />
-              {loading ? "جاري إنشاء الحساب..." : "متابعة للتحقق"}
+              {loading ? "جاري إرسال رمز الواتساب..." : "متابعة للتحقق"}
             </button>
           </form>
         ) : (
           <form onSubmit={handleVerify} className="space-y-4">
             <div>
               <label className="mb-1 block text-xs font-medium text-zinc-400">
-                رمز التحقق المرسل إلى ({form.email})
+                رمز التحقق المرسل على الواتساب ({form.phone})
               </label>
               <input
                 type="text"
                 required
                 maxLength={6}
                 dir="ltr"
-                value={codes.emailCode}
-                onChange={(e) => setCodes({ ...codes, emailCode: e.target.value })}
-                className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-4 py-2.5 text-center text-lg tracking-widest text-white focus:border-violet-500 focus:outline-none"
-                placeholder="000000"
-              />
-            </div>
-
-            <div>
-              <label className="mb-1 block text-xs font-medium text-zinc-400">
-                رمز التحقق المرسل إلى الجوال ({form.phone})
-              </label>
-              <input
-                type="text"
-                required
-                maxLength={6}
-                dir="ltr"
-                value={codes.phoneCode}
-                onChange={(e) => setCodes({ ...codes, phoneCode: e.target.value })}
+                value={phoneCode}
+                onChange={(e) => setPhoneCode(e.target.value)}
                 className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-4 py-2.5 text-center text-lg tracking-widest text-white focus:border-violet-500 focus:outline-none"
                 placeholder="000000"
               />
