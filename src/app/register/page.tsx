@@ -158,19 +158,6 @@ export default function RegisterPage() {
             </div>
 
             <div>
-              <label className="mb-1 block text-xs font-medium text-zinc-400">نوع الحساب</label>
-              <select
-                value={form.role}
-                onChange={(e) => setForm({ ...form, role: e.target.value })}
-                className="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-4 py-2.5 text-sm text-white focus:border-violet-500 focus:outline-none"
-              >
-                <option value="SELLER">بائع منتجات رقمية ومواقع</option>
-                <option value="PROVIDER">مقدم خدمات ومبرمج</option>
-                <option value="BUYER">مشتري وصاحب مشاريع</option>
-              </select>
-            </div>
-
-            <div>
               <label className="mb-1 block text-xs font-medium text-zinc-400">كلمة المرور</label>
               <input
                 type="password"
