@@ -90,6 +90,8 @@ model User {
   badges              String[]        @default([])
   balance             Float           @default(0)
   isVerified          Boolean         @default(false)
+  emailVerified       DateTime?
+  phoneVerified       DateTime?
   isBanned            Boolean         @default(false)
   createdAt           DateTime        @default(now())
   updatedAt           DateTime        @updatedAt
@@ -147,7 +149,6 @@ model Product {
   reviews          Review[]
   escrowOrders     EscrowOrder[]
 }
-
 model Website {
   id            String             @id @default(cuid())
   name          String
@@ -218,6 +219,7 @@ model Transaction {
   productId     String?
   product       Product?        @relation(fields: [productId], references: [id])
 }
+
 model Withdrawal {
   id        String           @id @default(cuid())
   amount    Float
@@ -377,4 +379,15 @@ model AdminAuditLog {
 
   adminId      String
   admin        User     @relation("AdminActorLogs", fields: [adminId], references: [id])
+}
+
+model VerificationCode {
+  id         String   @id @default(cuid())
+  identifier String
+  code       String
+  type       String
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+
+  @@unique([identifier, type])
 }
